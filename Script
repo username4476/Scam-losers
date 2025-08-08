@@ -1,0 +1,135 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+
+-- Create ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "EquipFakeJumpGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+-- Create Frame (container)
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 160, 0, 190) -- increased height for 3 buttons
+frame.Position = UDim2.new(0.5, -80, 0.5, -95)
+frame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+frame.BorderSizePixel = 2
+frame.Active = true
+frame.Parent = screenGui
+frame.Draggable = false -- we handle dragging manually below
+
+-- Create Buttons
+local function createButton(name, posY, text)
+    local btn = Instance.new("TextButton")
+    btn.Name = name
+    btn.Size = UDim2.new(0, 140, 0, 50)
+    btn.Position = UDim2.new(0, 10, 0, posY)
+    btn.BackgroundColor3 = Color3.fromRGB(70, 70, 70)
+    btn.BorderSizePixel = 0
+    btn.Text = text
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.Font = Enum.Font.SourceSansBold
+    btn.TextScaled = true
+    btn.Parent = frame
+    return btn
+end
+
+local sparklyButton = createButton("SparklyButton", 10, "Equip Sparkly Boo")
+local fakeButton = createButton("FakeButton", 70, "Equip Fake Boo")
+local fakeJumpButton = createButton("FakeJumpButton", 130, "Fake Jump")
+
+-- Dragging logic
+local dragging = false
+local dragInput = nil
+local dragStart = nil
+local startPos = nil
+
+local function update(input)
+    local delta = input.Position - dragStart
+    frame.Position = UDim2.new(
+        startPos.X.Scale,
+        startPos.X.Offset + delta.X,
+        startPos.Y.Scale,
+        startPos.Y.Offset + delta.Y
+    )
+end
+
+local function inputBegan(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or
+       input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = frame.Position
+
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end
+
+local function inputChanged(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or
+       input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end
+
+frame.InputBegan:Connect(inputBegan)
+frame.InputChanged:Connect(inputChanged)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        update(input)
+    end
+end)
+
+-- Events
+local EquipEvent = ReplicatedStorage:WaitForChild("RemoteEvents"):WaitForChild("Equip")
+local BuyEvent = ReplicatedStorage:WaitForChild("RemoteEvents"):WaitForChild("BuyItemCash")
+
+local function hasItem(itemName)
+    local itemsFolder = player:WaitForChild("Items")
+    return itemsFolder:FindFirstChild(itemName) ~= nil
+end
+
+sparklyButton.MouseButton1Click:Connect(function()
+    if hasItem("Sparkly Boo") then
+        EquipEvent:FireServer("Sparkly Boo")
+    else
+        warn("You do not have Sparkly Boo to equip!")
+    end
+end)
+
+fakeButton.MouseButton1Click:Connect(function()
+    if hasItem("Boo") then
+        EquipEvent:FireServer("Boo")
+    else
+        for i = 1, 5 do
+            BuyEvent:FireServer("Boo")
+            wait(0.3)
+        end
+        wait(1) -- wait a moment before equipping
+        EquipEvent:FireServer("Boo")
+    end
+end)
+
+-- Fake jump function
+local function fakeJump()
+    local originalJumpPower = humanoid.JumpPower
+    humanoid.JumpPower = originalJumpPower + 5
+    humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+    wait(0.1)
+    humanoid.JumpPower = originalJumpPower
+end
+
+fakeJumpButton.MouseButton1Click:Connect(function()
+    fakeJump()
+end)
